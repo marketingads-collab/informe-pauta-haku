@@ -441,9 +441,9 @@ footer{margin-top:44px; padding-top:20px; border-top:1px solid var(--line);
 <div class="wrap">
   <div class="gfilt" id="gfilt" hidden></div>
   <div class="panel rx-card" id="rxCard" hidden>
-    <div><h3>Resumen ejecutivo semanal</h3>
-      <p>Inversión, leads de Call y Sala, costo por lead y alcance de la semana, comparados con la semana anterior.</p></div>
-    <div class="rx-act"><select id="rxSem" aria-label="Semana"></select>
+    <div><h3>Resumen ejecutivo semanal y mensual</h3>
+      <p>Inversión, leads de Call y Sala, costo por lead y alcance de la semana o del mes, comparados con el período anterior.</p></div>
+    <div class="rx-act"><select id="rxSem" aria-label="Semana o mes"></select>
       <button type="button" class="fbtn desc" id="rxVer">Ver resumen</button>
       <button type="button" class="fbtn desc" id="rxPdf">Descargar PDF</button></div>
   </div>
@@ -1867,16 +1867,30 @@ document.getElementById("corteFecha").textContent=
     const dom = mas(l,6); semanas.push({d:l, h:dom, curso: dom > F_MAX});
   }
   if(!semanas.length) return;
+  // Meses (pedido de Felipe, 1-dic): mes calendario contra el mes anterior. El mes en curso se
+  // compara con los mismos días del mes anterior (1 al N) para que la comparación sea pareja.
+  const finMes = f => { const y = +f.slice(0,4), m = +f.slice(5,7); return mas((m===12?(y+1)+"-01":y+"-"+String(m+1).padStart(2,"0"))+"-01", -1); };
+  const iniAnt = f => { const y = +f.slice(0,4), m = +f.slice(5,7); return (m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0"))+"-01"; };
+  const meses = [];
+  for(let m1 = F_MAX.slice(0,7)+"-01"; m1 >= F_MIN && meses.length < 6; m1 = iniAnt(m1)){
+    const h = finMes(m1); meses.push({d:m1, h, curso: h > F_MAX, mes:true});
+  }
+  for(const w of semanas) w.mes = false;
+  const periodos = [...semanas, ...meses];
+  const mesTxt = w => `${MESL[+w.d.slice(5,7)].replace(/^./,c=>c.toUpperCase())} de ${w.d.slice(0,4)}`;
   const sel = document.getElementById("rxSem");
-  sel.innerHTML = semanas.map((w,i)=>`<option value="${i}">Semana ${semTxt(w.d, w.curso?F_MAX:w.h)}${w.curso?" (en curso)":""}</option>`).join("");
+  const opt = (w,i) => `<option value="${i}">${w.mes ? mesTxt(w)+(w.curso?" (en curso, hasta el "+fLarga(F_MAX)+")":"") : "Semana "+semTxt(w.d, w.curso?F_MAX:w.h)+(w.curso?" (en curso)":"")}</option>`;
+  sel.innerHTML = `<optgroup label="Por semana">${semanas.map((w,i)=>opt(w,i)).join("")}</optgroup>`
+    + (meses.length ? `<optgroup label="Por mes">${meses.map((w,i)=>opt(w,semanas.length+i)).join("")}</optgroup>` : "");
   sel.value = String(semanas.findIndex(w=>!w.curso) >= 0 ? semanas.findIndex(w=>!w.curso) : 0);
   card.hidden = false;
 
   const base = n => String(n).replace(/ Medell[ií]n$/,"");
   const pct = (a,b) => b ? (a-b)/b : null;
-  const varTxt = (a,b,txtSub="sube",txtBaja="baja") => { const p = pct(a,b); if(p==null) return "sin semana anterior para comparar";
-    if(Math.abs(p) < 0.005) return "igual que la semana anterior";
-    return `${p>0?"▲":"▼"} ${Math.abs(Math.round(p*100))}% vs. semana anterior`; };
+  let ANT = "semana anterior";   // "mes anterior" cuando se arma un mes (lo pone armar)
+  const varTxt = (a,b) => { const p = pct(a,b); if(p==null) return `sin ${ANT} para comparar`;
+    if(Math.abs(p) < 0.005) return `igual que el ${ANT}`.replace("el semana","la semana");
+    return `${p>0?"▲":"▼"} ${Math.abs(Math.round(p*100))}% vs. ${ANT}`; };
   const esc2 = t => String(t).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
   function datos(w){
@@ -1906,24 +1920,33 @@ document.getElementById("corteFecha").textContent=
   }
 
   function armar(i){
-    const w = semanas[i], A = datos(w), P = datos({d:mas(w.d,-7), h:mas(w.d,-1), curso:false});
+    const w = periodos[i], MS = w.mes;
+    ANT = MS ? "mes anterior" : "semana anterior";
+    const UN = MS ? "el mes" : "la semana", ANTC = MS ? "mes ant." : "sem. ant.";
+    let pw;
+    if(!MS) pw = {d:mas(w.d,-7), h:mas(w.d,-1), curso:false};
+    else { const d0 = iniAnt(w.d), f0 = finMes(d0);
+      // mes en curso: mismos días del mes anterior (si el anterior es más corto, hasta su último día)
+      let h0 = f0; if(w.curso){ const n = +F_MAX.slice(8,10), c = d0.slice(0,8)+String(n).padStart(2,"0"); h0 = c < f0 ? c : f0; }
+      pw = {d:d0, h:h0, curso:false}; }
+    const A = datos(w), P = datos(pw);
     const cpl = (inv,l) => l>0 ? pesos(inv/l) : "—";
     const k = (l, v, c) => `<div class="rx-k"><div class="l">${l}</div><div class="v">${v}</div><div class="c">${c}</div></div>`;
     const T = A.tot, Q = P.tot;
     let h = `<h1>Resumen ejecutivo · Haku</h1>
-      <div class="rx-sub">Semana ${semTxt(A.d, A.h)}${w.curso?" (semana en curso, datos hasta el "+fLarga(F_MAX)+")":""} · Pauta en Meta</div>
+      <div class="rx-sub">${MS ? mesTxt(w)+(w.curso?" (mes en curso, datos hasta el "+fLarga(F_MAX)+"; se compara con los mismos días del mes anterior)":"") : "Semana "+semTxt(A.d, A.h)+(w.curso?" (semana en curso, datos hasta el "+fLarga(F_MAX)+")":"")} · Pauta en Meta</div>
       <h2>Resumen general</h2><div class="rx-kpis">
       ${k("Inversión total", pesos(T.inv), varTxt(T.inv, Q.inv))}
       ${k("Leads de Call", miles(T.call), varTxt(T.call, Q.call))}
       ${k("Leads de Sala", miles(T.sala), varTxt(T.sala, Q.sala))}
-      ${k("Costo por lead de Call", cpl(T.invCall,T.call), "semana anterior: "+cpl(Q.invCall,Q.call))}
-      ${k("Costo por lead de Sala", cpl(T.invSala,T.sala), "semana anterior: "+cpl(Q.invSala,Q.sala))}
+      ${k("Costo por lead de Call", cpl(T.invCall,T.call), ANT+": "+cpl(Q.invCall,Q.call))}
+      ${k("Costo por lead de Sala", cpl(T.invSala,T.sala), ANT+": "+cpl(Q.invSala,Q.sala))}
       ${k("Personas alcanzadas", miles(T.alc), "campañas de alcance y demanda · "+pesos(T.invAl)+" invertidos")}
       </div>`;
     // por sociedad
     const filas = [...A.soc.entries()].filter(([,o])=>o.inv>0||o.call||o.sala).sort((a,b)=>b[1].inv-a[1].inv);
     h += `<h2>Por sociedad</h2><table><tr><th>Sociedad</th><th class="n">Inversión</th><th class="n">Leads Call</th><th class="n">Leads Sala</th>
-      <th class="n">Costo por lead</th><th class="n">Leads vs. sem. ant.</th>${A.cu?'<th class="n">Call vs. lo pedido</th>':""}</tr>`;
+      <th class="n">Costo por lead</th><th class="n">Leads vs. ${ANTC}</th>${A.cu?'<th class="n">Call vs. lo pedido</th>':""}</tr>`;
     for(const [n,o] of filas){
       const p = P.soc.get(n), l = o.call+o.sala, lp = p ? p.call+p.sala : 0, cu = A.cu && A.cu.get(n);
       const vp = pct(l, lp);
@@ -1946,30 +1969,30 @@ document.getElementById("corteFecha").textContent=
       }).filter(c=>c.esp||c.lle); }catch(e){ calls = []; }
     if(calls.length){
       const pc = (l,e) => e ? Math.round(l/e*100)+"%" : "—";
-      h += `<h2>Por call</h2><table><tr><th>Call</th><th class="n">Leads pedidos</th><th class="n">Leads entregados</th><th class="n">Cumplimiento</th><th class="n">Entregados vs. sem. ant.</th></tr>
+      h += `<h2>Por call</h2><table><tr><th>Call</th><th class="n">Leads pedidos</th><th class="n">Leads entregados</th><th class="n">Cumplimiento</th><th class="n">Entregados vs. ${ANTC}</th></tr>
         ${calls.map(c=>{ const v = pct(c.lle, c.ant); return `<tr><td><b>${esc2(c.g)}</b></td><td class="n">${miles(c.esp)}</td><td class="n">${miles(c.lle)}</td><td class="n">${pc(c.lle,c.esp)}</td>
           <td class="n">${v==null?"—":(v>=0?"+":"−")+Math.abs(Math.round(v*100))+"%"}</td></tr>`; }).join("")}</table>
         <div class="rx-2" style="margin-top:10px;grid-template-columns:repeat(${Math.min(calls.length,3)},1fr)">${calls.map(c=>`<div><table><tr><th>${esc2(c.g)}</th><th class="n">Pedido</th><th class="n">Entregado</th></tr>
           ${c.soc.map(([n,o])=>`<tr><td>${esc2(n)}</td><td class="n">${miles(o.esp)}</td><td class="n">${miles(o.lle)}</td></tr>`).join("")}</table></div>`).join("")}</div>
-        <div class="rx-nota">Leads de Call pedidos por cada call en la Solicitud de leads y los entregados por Meta en la semana. Cuando dos calls piden la misma zona, los leads se reparten según lo que pidió cada uno.</div>`;
+        <div class="rx-nota">Leads de Call pedidos por cada call en la Solicitud de leads y los entregados por Meta en ${UN}. Cuando dos calls piden la misma zona, los leads se reparten según lo que pidió cada uno.</div>`;
     }
     // Call y Sala por zona
     const top = t => A.zon.filter(z=>z.t===t && z.l>0).sort((a,b)=>b.l-a.l).slice(0,10);
-    const tz = (t, arr) => `<div><h2>${t}: zonas con más leads</h2>${arr.length?`<table><tr><th>Sociedad · zona</th><th class="n">Leads</th><th class="n">Costo por lead</th></tr>${arr.map(z=>`<tr><td>${esc2(z.soc)} · ${esc2(z.zona)}</td><td class="n">${miles(z.l)}</td><td class="n">${cpl(z.cost,z.l)}</td></tr>`).join("")}</table>`:'<div class="rx-nota">Sin leads esta semana.</div>'}</div>`;
+    const tz = (t, arr) => `<div><h2>${t}: zonas con más leads</h2>${arr.length?`<table><tr><th>Sociedad · zona</th><th class="n">Leads</th><th class="n">Costo por lead</th></tr>${arr.map(z=>`<tr><td>${esc2(z.soc)} · ${esc2(z.zona)}</td><td class="n">${miles(z.l)}</td><td class="n">${cpl(z.cost,z.l)}</td></tr>`).join("")}</table>`:'<div class="rx-nota">Sin leads en '+UN+'.</div>'}</div>`;
     h += `<div class="rx-2">${tz("Call", top("Call"))}${tz("Sala", top("Sala"))}</div>`;
     // mejores costos (destacados, en positivo)
     const best = A.zon.filter(z=>z.l>=20 && z.cost>0).sort((a,b)=>a.cost/a.l-b.cost/b.l).slice(0,5);
-    if(best.length) h += `<h2>Mejores costos por lead de la semana</h2><table><tr><th>Sociedad · zona</th><th>Tipo</th><th class="n">Leads</th><th class="n">Costo por lead</th></tr>
+    if(best.length) h += `<h2>Mejores costos por lead de${MS?"l mes":" la semana"}</h2><table><tr><th>Sociedad · zona</th><th>Tipo</th><th class="n">Leads</th><th class="n">Costo por lead</th></tr>
       ${best.map(z=>`<tr><td>${esc2(z.soc)} · ${esc2(z.zona)}</td><td>${z.t}</td><td class="n">${miles(z.l)}</td><td class="n">${cpl(z.cost,z.l)}</td></tr>`).join("")}</table>
-      <div class="rx-nota">Zonas con al menos 20 leads en la semana. Son las que mejor responden a la inversión.</div>`;
+      <div class="rx-nota">Zonas con al menos 20 leads en ${UN}. Son las que mejor responden a la inversión.</div>`;
     // alcance
     const al = [...A.soc.entries()].filter(([,o])=>o.invAl>0).sort((a,b)=>b[1].alc-a[1].alc);
     if(al.length) h += `<h2>Alcance y generación de demanda</h2><table><tr><th>Sociedad</th><th class="n">Inversión</th><th class="n">Personas alcanzadas</th></tr>
       ${al.map(([n,o])=>`<tr><td>${esc2(n)}</td><td class="n">${pesos(o.invAl)}</td><td class="n">${miles(o.alc)}</td></tr>`).join("")}
       <tr class="tot"><td>Total</td><td class="n">${pesos(T.invAl)}</td><td class="n">${miles(T.alc)}</td></tr></table>
-      <div class="rx-nota">Personas alcanzadas: suma del alcance de cada día de la semana.</div>`;
+      <div class="rx-nota">Personas alcanzadas: suma del alcance de cada día de${MS?"l mes":" la semana"}.</div>`;
     h += `<div class="rx-pie">Fuente: Meta Ads, datos hasta el ${fLarga(F_MAX)} de ${F_MAX.slice(0,4)}. Meta puede reajustar los leads de los últimos 3 días.</div>`;
-    return {html:h, nombre:`resumen-ejecutivo-haku-${A.d}_a_${A.h}.pdf`};
+    return {html:h, nombre: MS ? `resumen-ejecutivo-haku-${A.d.slice(0,7)}.pdf` : `resumen-ejecutivo-haku-${A.d}_a_${A.h}.pdf`};
   }
 
   let ov = null;
