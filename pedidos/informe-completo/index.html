@@ -797,12 +797,13 @@ const R2 = R1, R3 = R1;
 const SELECTORES = [...document.querySelectorAll("[data-rango]")].map(el=>
   crearRango(el, R1, ()=>{ SELECTORES.forEach(s=>s.etiqueta()); abiertas.clear(); render(); }));
 const abiertas = new Set();          // sociedades desplegadas
-// Marca de moto de cada sociedad (tabla de Haku, 12-nov). Solo Felipe y Community (TODOS_AN)
-// ven el primer nivel por marca: marca > sociedad > zona > anuncio.
+// Marca de moto de cada sociedad (tabla de Haku, 12-nov). Felipe y Community (TODOS_AN) y, desde
+// el 3-dic (Rubén), los coordinadores (version del call, SC) ven el primer nivel por marca:
+// marca > sociedad > zona > anuncio.
 const MARCA_SOC = {"motosdelosandes":"Hero","motosdelatlantico":"Hero","sabanamotos":"Bajaj","motomovil":"Suzuki","credimovil":"Bajaj",
   "credimotos":"Honda","motowing":"Honda","aburramotos":"Bajaj","motoracing":"AKT","motocredito":"Suzuki","motosdeldarien":"Auteco",
   "movimotos":"Auteco","centromotos":"Auteco","motosdelacapital":"Auteco","todomovil":"Hero"};
-const POR_MARCA = TODOS_AN;
+const POR_MARCA = TODOS_AN || SC;
 const SIN_MARCA = "Otras sociedades";
 const marcaDe = e => MARCA_SOC[canonJ(D.empresas[e].replace(/ Medell[ií]n$/,""))] || SIN_MARCA;
 const marAb = new Set();             // marcas desplegadas
