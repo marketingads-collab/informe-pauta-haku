@@ -1850,10 +1850,11 @@ if(CM){
   const oc = document.getElementById("ordCpl"); oc.textContent = "Más leads";
   document.getElementById("anCpl").closest(".tbar").hidden = true;
 }
+function horaCorte(h){ const [H,m]=h.split(":").map(Number); return `${H%12||12}:${String(m).padStart(2,"0")} ${H<12?"a. m.":"p. m."}`; }
 const [Y,M,Dd]=D.hasta.split("-");
 document.getElementById("pie").textContent=`Actualizado ${Dd}/${M}/${Y}`;
 document.getElementById("corteFecha").textContent=
-  `${+Dd} de ${MES[+M].toLowerCase()} de ${Y}`;
+  `${+Dd} de ${MES[+M].toLowerCase()} de ${Y}` + (D.corte ? `, ${horaCorte(D.corte)} (día en curso)` : "");
 // ---------- Resumen ejecutivo semanal (acta Haku, acuerdo 5; Rubén 21-nov) ----------
 // Solo en la versión completa (con costos). Semana de lunes a domingo contra la anterior.
 // Tono informativo: sin secciones de "problemas" ni alarmas (Rubén: que informe sin hacernos
