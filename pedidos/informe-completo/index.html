@@ -836,6 +836,31 @@ const AD = (D.ad||[]).map(r=>({f:D.fechas[r[0]], e:r[1], z:r[2], t:r[3], a:r[4],
 // D.aa (solo version comunidad) = [sociedad, zona, tipo, anuncio, conjunto]: anuncios activos hoy
 const AA = (D.aa||[]).map(r=>({e:r[0], z:r[1], t:r[2], a:r[3], cj:r[4]??-1}));
 const adAb = new Set();
+// Unión de zonas (Rubén 22-dic): el Informe muestra las mismas zonas de la Solicitud de leads.
+// La Solicitud manda [sociedad, zona escondida, zona que la recibe] y aquí los leads de Call de
+// la escondida se suman en la que la recibe, en todas las fechas. Sala y Alcance no cambian.
+const FILAS_ORIG = FILAS_TODAS.slice(), AD_Z0 = AD.map(r=>r.z), AA_Z0 = AA.map(r=>r.z);
+function unirZonas(lista){
+  const ei = new Map(D.empresas.map((n,i)=>[n,i])), zi = new Map(D.zonas.map((n,i)=>[n,i]));
+  const m = new Map(), tc = D.tipos.indexOf("Call");
+  for(const [e, z, zr] of lista||[]){
+    if(!ei.has(e) || !zi.has(z)) continue;
+    if(!zi.has(zr)){ zi.set(zr, D.zonas.length); D.zonas.push(zr); }
+    m.set(ei.get(e)+"|"+zi.get(z), zi.get(zr));
+  }
+  const nueva = r => { const n = r.t===tc ? m.get(r.e+"|"+r.z) : null; return n==null ? r.z : n; };
+  const por = new Map(), sal = [];
+  for(const r of FILAS_ORIG){
+    const z = nueva(r);
+    if(z===r.z){ sal.push(r); continue; }
+    const k = r.f+"|"+r.e+"|"+z+"|"+r.t+"|"+r.ca; let o = por.get(k);
+    if(!o){ o = {...r, z, l:0, cost:0, imp:0, alc:0, clk:0}; por.set(k, o); sal.push(o); }
+    o.l+=r.l; o.cost+=r.cost; o.imp+=r.imp||0; o.alc+=r.alc||0; o.clk+=r.clk||0;
+  }
+  FILAS_TODAS.length = 0; for(const r of sal) FILAS_TODAS.push(r);
+  AD.forEach((r,i)=>{ r.z = AD_Z0[i]; r.z = nueva(r); });
+  AA.forEach((r,i)=>{ r.z = AA_Z0[i]; r.z = nueva(r); });
+}
 function topAds(e, z, n=3, cj=null){
   const k = grupoInf ? GRUPOS_INF[grupoInf] : null;
   const fs = AD.filter(r=>r.e===e && r.t===tipoSel && r.f>=R1.d && r.f<=R1.h && (z==null || r.z===z) && (cj==null || r.cj===cj) && (!k || k.has(r.e+"|"+r.z)));
@@ -1808,7 +1833,8 @@ function render(){
 // con los conjuntos de cada grupo como pares [sociedad, zona] en los nombres del informe.
 // Sin esa llamada (informe abierto suelto) no hay filtro.
 let grupoInf = null, GRUPOS_INF = {};
-window.ponerGrupos = (mapa, inicial) => {
+window.ponerGrupos = (mapa, inicial, unir) => {
+  unirZonas(unir);
   const ei = new Map(D.empresas.map((n,i)=>[n,i])), zi = new Map(D.zonas.map((n,i)=>[n,i]));
   GRUPOS_INF = Object.fromEntries(Object.entries(mapa).map(([g,pares])=>
     [g, new Set(pares.filter(([e,z])=>ei.has(e) && zi.has(z)).map(([e,z])=>ei.get(e)+"|"+zi.get(z)))]));
